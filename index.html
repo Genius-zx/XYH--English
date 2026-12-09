@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>薛毅涵英语学习</title>
+    <title>薛毅涵英文学习</title>
     <style>
         /* CSS 保持完全不变，省略以节省字数，你直接用之前的 CSS 即可，下面提供完整 HTML */
         :root {
@@ -38,6 +38,8 @@
         .btn-warning { background-color: #f39c12; box-shadow: 0 3px 0 #d35400; color: white; }
         .btn-warning.active { background-color: #e67e22; box-shadow: 0 3px 0 #a04000; }
         .btn-success { background-color: #2ecc71; box-shadow: 0 3px 0 #27ae60; }
+        .btn-info { background-color: #3498db; box-shadow: 0 3px 0 #2980b9; }
+
         .main-area {
             width: 100%; max-width: 1050px; background: white; padding: 25px;
             border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.05);
@@ -143,17 +145,25 @@
         }
         .modal-content textarea { height: 150px; resize: vertical; }
         .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+        
+        /* 隐藏的导入文件框 */
+        #import-file { display: none; }
     </style>
 </head>
 <body>
 
 <div class="header">
     <div style="display: flex; gap: 15px; align-items: center;">
-        <h2 style="margin: 0; color: var(--primary);">🎓 薛毅涵英语学习</h2>
+        <h2 style="margin: 0; color: var(--primary);">🎓 英语小达人</h2>
         <select id="course-select" class="course-select"></select>
-        <button class="btn btn-danger" onclick="deleteCourse()" title="删除当前选中的课程">🗑️ 删除当前课程</button>
+        <button class="btn btn-danger" onclick="deleteCourse()" title="删除当前选中的课程">🗑️ 删除课程</button>
     </div>
     <div style="display: flex; gap: 10px;">
+        <!-- 新增导入导出按钮 -->
+        <button class="btn btn-info" onclick="exportCourses()" title="备份课程数据">📤 导出</button>
+        <button class="btn btn-info" onclick="document.getElementById('import-file').click()" title="恢复课程数据">📥 导入</button>
+        <input type="file" id="import-file" accept=".json" onchange="importCourses(event)">
+        
         <button class="btn btn-warning" id="blind-mode-btn" onclick="toggleBlindMode()">👀 盲打模式</button>
         <button class="btn btn-secondary" onclick="openModal()">+ 新建课程</button>
     </div>
@@ -208,6 +218,7 @@
 </div>
 
 <script>
+    // 核心数据：从本地读取，如果没有则给默认值
     let courses = JSON.parse(localStorage.getItem('typingCoursesFinal')) || {
         "默认课程": ["Hi! My name is Wu Binbin. 你好！我的名字是吴彬彬。", "Nice to meet you. 很高兴见到你。"]
     };
@@ -271,6 +282,53 @@
         btn.style.color = autoSoundOn ? '#2c3e50' : '#95a5a6';
     }
 
+    // === 导入导出课程核心逻辑 ===
+    function exportCourses() {
+        const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(courses, null, 2));
+        const downloadAnchorNode = document.createElement('a');
+        downloadAnchorNode.setAttribute("href", dataStr);
+        downloadAnchorNode.setAttribute("download", "my_english_courses.json");
+        document.body.appendChild(downloadAnchorNode);
+        downloadAnchorNode.click();
+        downloadAnchorNode.remove();
+    }
+
+    function importCourses(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            try {
+                const importedData = JSON.parse(e.target.result);
+                if (typeof importedData !== 'object' || Array.isArray(importedData)) {
+                    throw new Error("格式不正确");
+                }
+                // 合并课程（如果有重名，保留本地的，或者你可以选择覆盖）
+                let addedCount = 0;
+                for (let key in importedData) {
+                    if (!courses[key]) {
+                        courses[key] = importedData[key];
+                        addedCount++;
+                    }
+                }
+                if (addedCount > 0) {
+                    localStorage.setItem('typingCoursesFinal', JSON.stringify(courses));
+                    updateCourseSelect();
+                    loadSentence();
+                    alert(`成功导入了 ${addedCount} 个新课程！`);
+                } else {
+                    alert("没有发现新的课程需要导入（可能重名或已存在）。");
+                }
+            } catch (err) {
+                alert("导入失败，文件格式不正确！请确保是 .json 文件。");
+            }
+        };
+        reader.readAsText(file);
+        // 重置 input，允许重复上传同一文件
+        event.target.value = '';
+    }
+
+    // 初始化键盘
     const layout = [
         ['`','1','2','3','4','5','6','7','8','9','0','-','='], ['q','w','e','r','t','y','u','i','o','p','[',']','\\'],
         ['a','s','d','f','g','h','j','k','l',';',"'"], ['z','x','c','v','b','n','m',',','.','/'], ['shift', 'space', 'backspace']
@@ -413,13 +471,9 @@
         renderSentence(); for (let i = 0; i < currentIndex; i++) { const el = displayEl.querySelector(`.char[data-index="${i}"]`); if (el) { el.classList.add('correct'); if(isBlindMode) el.classList.add('hidden-blind'); } }
     }
 
-    // === 核心修复：全半角标点强制转换 ===
+    // === 输入框强制规范 ===
     function normalizeChar(char) {
-        // 强制将全角符号转为半角符号，防止输入法干扰
-        const map = {
-            '！': '!', '？': '?', '，': ',', '。': '.', '；': ';', '：': ':', '“': '"', '”': '"', '‘': "'", '’': "'",
-            '（': '(', '）': ')', '【': '[', '】': ']', '—': '-', '　': ' '
-        };
+        const map = { '！': '!', '？': '?', '，': ',', '。': '.', '；': ';', '：': ':', '“': '"', '”': '"', '‘': "'", '’': "'", '（': '(', '）': ')', '【': '[', '】': ']', '—': '-', '　': ' ' };
         return map[char] || char;
     }
 
@@ -428,7 +482,6 @@
         if (e.key === 'Shift') { isShiftPressed = true; document.getElementById('key-shift')?.classList.add('active'); return; }
         if (!isPracticing) return;
 
-        // 强硬拦截所有输入法，防止拼音吃掉按键
         if (e.isComposing || e.key === 'Process' || e.keyCode === 229) return;
 
         if ([' ', 'Backspace', 'Enter', "'", "/", ";"].includes(e.key)) e.preventDefault();
@@ -439,7 +492,6 @@
         if (e.key === 'Backspace') { handleBackspace(); return; }
         if (e.key === 'Enter') return; 
 
-        // 强制规范化输入字符（全角转半角）
         let typedChar = normalizeChar(e.key);
         processInput(typedChar);
     });
@@ -457,7 +509,6 @@
         const charEl = displayEl.querySelector(`.char[data-index="${currentIndex}"]`);
         if (!charEl) return;
 
-        // 严格对比（此时两边都是半角，绝对一致）
         if (typedChar === expectedChar) {
             charEl.classList.add('correct'); charEl.classList.remove('error');
             correctChars++; playClickSound(false);
